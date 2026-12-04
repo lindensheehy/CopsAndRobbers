@@ -1,0 +1,20 @@
+we should finalize algorithm - write out what exactly it does in pseudo code + wording, package, and also make simulator.
+
+For full version -w ecan state about 3 cops, invisible (variating p) rounds,
+
+And for tickets: wev can not use oracle, but we can do it by checking the whole game tree but the state space becomes big. 
+
+we could jsut explain only proper hidden rounds and leave open problem for future researchers, the ticket problem. 
+
+so we need to find the papers if its been studied for cops and robbers the tickets - we need to cite, or we explain 
+
+what WE would do if it was not studied. 
+
+So it would be nice full version, 3 cops, no heuristic, 
+and full version, 4 cops, and heuristic. - if we have these results we have a confrence in mind.
+
+Also check for corectness! It has to fit all the rules we discussed and everything algorithmically. 
+
+Next: the focus to show our ideas and knows stuff we applied and how we touched on each known thing to combine and finish our game and unfinished full game.
+
+Next meeting: Friday December 11th at 3pm
