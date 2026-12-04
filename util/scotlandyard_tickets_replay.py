@@ -1,7 +1,7 @@
-"""Step-by-step replay of a perfect Scotland Yard game (beginner rules + double-move ticket).
+"""Step-by-step replay of a perfect Scotland Yard game (beginner rules + double-move and black tickets).
 
-Reads a trace written by solvers/k_cops_scotlandyard_beginner_tickets.cpp (SYB_TRACE=...) and shows it
-one move at a time: the robber's move, then the cops' move (all cops at once), and so on. Arrows show
+Reads a trace written by util/scotlandyard_tickets_extractor.py (any tickets) or by
+solvers/k_cops_scotlandyard_beginner_tickets.cpp (SYB_TRACE=..., no black tickets) and shows it one move at a time: the robber's move, then the cops' move (all cops at once), and so on. Arrows show
 every move. Hidden moves are drawn dashed, the robber turns into a "?" marker, and every station the
 cops think he could be on is ringed.
 
@@ -26,7 +26,7 @@ from matplotlib.patches import Circle, FancyArrowPatch, Rectangle
 from matplotlib.widgets import Button
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_TRACE = ROOT / 'assets/cached_solutions/scotlandyard-beginner_3cops_double_perfect_game.json'
+DEFAULT_TRACE = ROOT / 'assets/cached_solutions/scotlandyard-beginner_4cops_double_black_perfect_game.json'
 
 # Colours match the capstone deck
 BG = '#1C1D24'
@@ -65,16 +65,18 @@ def load_positions(path):
 def build_frames(trace):
     """One frame per robber move and per cops' move, plus the start."""
     cops, robber = list(trace['copStart']), trace['robberStart']
-    double_left = trace['doubleTickets']
+    double_left, black_left = trace['doubleTickets'], trace['blackTickets']
     frames = [dict(kind='start', cops=cops, robber=robber, double_left=double_left, rounds=[])]
+    frames[0]['black_left'] = black_left
     last_cloud = None
 
     for step in trace['steps']:
         if step['type'] == 'robber':
-            double_left = step['doubleLeft']
+            double_left, black_left = step['doubleLeft'], step.get('blackLeft', black_left)
             last_cloud = step['cloud']
             frames.append(dict(kind='robber', cops=cops, robber=step['path'][-1], path=step['path'],
                                hidden=step['hidden'], double=step['doubleMove'], cloud=step['cloud'],
+                               black=step.get('black', [False] * len(step['hidden'])),
                                rounds=step['rounds'], double_left=double_left))
             robber = step['path'][-1]
         elif step['type'] == 'cops':
@@ -85,6 +87,7 @@ def build_frames(trace):
             cops = step['to']
         elif step['type'] == 'stuck':
             frames.append(dict(kind='stuck', cops=cops, robber=robber, rounds=[step['round']], double_left=double_left))
+        frames[-1]['black_left'] = black_left
     return frames
 
 
@@ -268,15 +271,17 @@ class Replay:
             self.piece(path[-1], ROBBER, hidden=final_hidden)
             if f['double']:
                 t1, t2 = f['rounds']
-                title = f'Rounds {t1}-{t2}: robber plays his DOUBLE MOVE'
+                title = f'Rounds {t1}-{t2}: ' + ('DOUBLE MOVE + BLACK TICKET' if any(f['black']) else 'robber plays his DOUBLE MOVE')
                 steps = []
                 for n, (a, b) in enumerate(zip(path, path[1:])):
-                    steps.append(f"round {f['rounds'][n]}: {a} -> " + ('? (hidden)' if f['hidden'][n] else str(b)))
-                sub = '; '.join(steps) + f'. The cops do not move in round {t1}.'
+                    shown = '? (black)' if f['black'][n] else '? (hidden)' if f['hidden'][n] else str(b)
+                    steps.append(f"round {f['rounds'][n]}: {a} -> {shown}")
+                sub = '; '.join(steps) + f'. Cops frozen in round {t1}.'
             else:
                 t = f['rounds'][0]
-                title = f'Round {t}: robber moves'
-                sub = f'{path[0]} -> ' + ('? (hidden round: the cops do not see where he went)' if final_hidden else str(path[1]))
+                title = f'Round {t}: robber ' + ('plays his BLACK TICKET' if f['black'][0] else 'moves')
+                why = 'black ticket' if f['black'][0] else 'hidden round'
+                sub = f'{path[0]} -> ' + (f'? ({why}: the cops do not see where he went)' if final_hidden else str(path[1]))
             if final_hidden:
                 banner = f"ROBBER HIDDEN - {len(f['cloud'])} possible stations"
                 sub += f"  (actually {path[-1]})"
@@ -315,7 +320,8 @@ class Replay:
         self.title.set_text(title)
         self.subtitle.set_text(sub)
         self.banner.set_text(banner)
-        self.status.set_text(f"Step {i + 1}/{len(self.frames)}    Double-move tickets left: {f['double_left']}")
+        self.status.set_text(f"Step {i + 1}/{len(self.frames)}    Tickets left: {f['double_left']} double, "
+                             f"{f['black_left']} black")
         self.draw_strip(f)
         self.fig.canvas.draw_idle()
 

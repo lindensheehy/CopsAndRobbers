@@ -40,7 +40,8 @@
                           move), with the cops on C, the robber visibly on r, and d double / b black
                           tickets left, the cops can force a capture before the game ends.
 
-        WIN[R+1] is empty. A double move reads two rounds ahead, so three round layers are kept.
+        WIN[R+1] is empty. A double move reads two rounds ahead, so three round layers are kept (two
+        for d = all double tickets left, which no double move can lead to).
         Below, "after X" means the set of positions after the cops' reply M:
             COVER_X(M) = M | WIN[X][M]        GOOD_X = union over legal M of COVER_X(M)
         The robber's options from (t, C, r, d, b), every one of which the cops must answer:
@@ -70,9 +71,23 @@
         SYB_HIDDEN    hidden rounds "3,8,13"/"none" (default 3,8,13)
         SYB_DOUBLE    double-move tickets           (default 1)
         SYB_BLACK     black tickets                 (default 1)
+        SYB_DEADLINE  the cops must capture by this round (default: the last round). The game itself,
+                      and so when a double move is allowed, is unchanged
         SYB_THREADS   worker threads                (default: all hardware threads)
         SYB_TRACE     if set, write a perfect game to this JSON file (black tickets must be 0),
-                      for util/scotlandyard_tickets_replay.py
+                      for util/scotlandyard_tickets_replay.py. With black tickets or 4 cops, use
+                      util/scotlandyard_tickets_extractor.py instead
+        SYB_SAVE      if set, save the full table of every round to this directory, and continue
+                      from the rounds already saved there (see below)
+
+    Saved tables (SYB_SAVE): info.txt describes the game, and round_<t>.bin holds WIN[t], written as
+    soon as round t is solved. Each file is the tables (d,b) = (0,0), (0,1), .., (1,0), .. in a row.
+    Each table has one 25-byte entry per cop set, in rank order (see rankCops); bit s of an entry is
+    set if the cops win with the robber on station s+1. Only positions that can occur from the
+    starting position are filled in; all others are 0. The cops' winning moves are not stored, since
+    they follow from the next round's table (any move that covers the robber, see above).
+    For 4 cops on the real board this is about 6 GB per round. A directory holding a different game
+    is refused, never overwritten.
 
     Perfect-game trace (SYB_TRACE):
         "Perfect" means the cops capture as early as they can guarantee, and the robber delays that as
@@ -100,6 +115,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -127,6 +143,23 @@ struct CopMove {
     uint32_t rank;
     uint8_t stations[MAX_K];
 };
+
+// A station set as stored in the tables: 25 bytes (200 stations) instead of VertexBitField's 32
+struct PackedStations {
+    uint8_t bytes[25];
+
+    PackedStations() : bytes{} {}
+    PackedStations(const VertexBitField& field) { std::memcpy(bytes, field.words, sizeof(bytes)); }
+
+    operator VertexBitField() const {
+        VertexBitField field;
+        std::memcpy(field.words, bytes, 24);
+        field.words[3] = bytes[24];   // as a whole word: much faster than copying the single byte
+        return field;
+    }
+    bool test(int s) const { return (bytes[s >> 3] >> (s & 7)) & 1; }
+};
+static_assert(sizeof(PackedStations) == 25, "table entries must be packed");
 
 // ---------------------------------------------------------------------------------------------
 // Configuration and global read-only state
@@ -162,12 +195,15 @@ uint64_t* copReach = nullptr;
 size_t reachWords = 0;
 VertexBitField robberReach[MAX_ROUNDS + 3];
 
-// Round layers x variants x copSetCount. See table(). Normally 3 layers (a double move reads two
-// rounds ahead); a trace keeps every round, in two sets (two capture deadlines)
-VertexBitField* tables = nullptr;
-VertexBitField* tableSets[2] = {};
+// Round layers x ticket counts x copSetCount. See tableIn(). Normally 3 layers (a double move reads
+// two rounds ahead), or 2 for d = doubleTickets (only single moves lead there); a trace keeps every
+// round, in two sets (two capture deadlines)
+PackedStations* tables = nullptr;
+PackedStations* tableSets[2] = {};
 int layerCount = 3;
+int lastLayerCount = 2;              // for d = doubleTickets
 const char* tracePath = nullptr;
+const char* savePath = nullptr;
 
 // Diagnostics from the forward pass
 std::atomic<uint64_t> blockedSets{0};
@@ -200,12 +236,20 @@ bool parseList(const std::string& s, std::vector<int>& out) {
 
 inline int variantOf(int d, int b) { return d * (blackTickets + 1) + b; }
 
-// WIN[t][d][b] of a table set, as one array indexed by cop set rank. Round t lives in layer t % layerCount
-inline VertexBitField* tableIn(VertexBitField* set, int t, int d, int b) {
-    return set + (size_t(t % layerCount) * size_t(variants) + size_t(variantOf(d, b))) * copSetCount;
+// Number of tables in a table set
+inline size_t tableCount() {
+    return size_t(layerCount * doubleTickets + lastLayerCount) * size_t(blackTickets + 1);
 }
 
-inline VertexBitField* table(int t, int d, int b) { return tableIn(tables, t, d, b); }
+// WIN[t][d][b] of a table set, as one array indexed by cop set rank. The layers of the tables with
+// d < doubleTickets come first, then those with d = doubleTickets
+inline PackedStations* tableIn(PackedStations* set, int t, int d, int b) {
+    const int row = d < doubleTickets ? (t % layerCount) * doubleTickets + d
+                                      : layerCount * doubleTickets + t % lastLayerCount;
+    return set + (size_t(row) * size_t(blackTickets + 1) + size_t(b)) * copSetCount;
+}
+
+inline PackedStations* table(int t, int d, int b) { return tableIn(tables, t, d, b); }
 
 // Rank of a sorted set of k distinct stations among all k-subsets (combinatorial number system)
 inline uint32_t rankCops(const uint8_t* c) {
@@ -376,7 +420,7 @@ std::vector<CopMove>& scratchMoves() {
 
 // The first cop move after which every station in cloud is a capture or a win (next may be null
 // for "the game is over"), or null if there is none
-const CopMove* coveringMove(const std::vector<CopMove>& moves, const VertexBitField* next, const VertexBitField& cloud) {
+const CopMove* coveringMove(const std::vector<CopMove>& moves, const PackedStations* next, const VertexBitField& cloud) {
     for (const CopMove& m : moves) {
         VertexBitField covered = maskOf(m.stations);
         if (next) covered = VertexBitField::binaryOr(covered, next[m.rank]);
@@ -396,8 +440,8 @@ void solveRound(int t) {
     // simply an escape (those tables are empty)
     const bool canDouble = doubleTickets > 0 && t + 1 <= gameRounds;
 
-    VertexBitField* next1[MAX_VARIANTS];   // WIN[t+1][d][b], after a single move
-    VertexBitField* next2[MAX_VARIANTS];   // WIN[t+2][d][b], after a double move
+    PackedStations* next1[MAX_VARIANTS];   // WIN[t+1][d][b], after a single move
+    PackedStations* next2[MAX_VARIANTS];   // WIN[t+2][d][b], after a double move (d < doubleTickets only)
     for (int d = 0; d <= doubleTickets; ++d)
         for (int b = 0; b <= blackTickets; ++b) {
             next1[variantOf(d, b)] = table(t + 1, d, b);
@@ -420,20 +464,21 @@ void solveRound(int t) {
             const VertexBitField mask = maskOf(m.stations);
             for (int v = 0; v < variants; ++v) {
                 good1[v] = VertexBitField::binaryOr(good1[v], VertexBitField::binaryOr(mask, next1[v][m.rank]));
-                if (canDouble && v < variantOf(doubleTickets, 0))   // d - 1 < doubleTickets
+                // d - 1 < doubleTickets. Started in the deadline round, the cops' reply comes too late
+                if (canDouble && t < rounds && v < variantOf(doubleTickets, 0))
                     good2[v] = VertexBitField::binaryOr(good2[v], VertexBitField::binaryOr(mask, next2[v][m.rank]));
             }
         }
 
         // Some cop move makes every station of cloud a capture or a win
-        auto coverable = [&](const VertexBitField* next, const VertexBitField& good, const VertexBitField& cloud) {
+        auto coverable = [&](const PackedStations* next, const VertexBitField& good, const VertexBitField& cloud) {
             if (cloud.none()) return true;   // the robber has no free station
             if (!VertexBitField::isSubset(good, cloud)) return false;   // even all moves together miss part of it
             return coveringMove(moves, next, cloud) != nullptr;
         };
 
         // The stations s of domain from which a hidden move (to any free neighbour) still loses for the robber
-        auto hiddenWins = [&](const VertexBitField* next, const VertexBitField& good, const VertexBitField& domain) {
+        auto hiddenWins = [&](const PackedStations* next, const VertexBitField& good, const VertexBitField& domain) {
             uint8_t stations[256];
             size_t count = 0;
             adjMatrix.extractVertices(domain, stations, 256, count);
@@ -618,9 +663,23 @@ bool loadGraphFile(const char* filename_param, int k_param, int p_param) {
     variants = (doubleTickets + 1) * (blackTickets + 1);
     gameRounds = rounds;
 
+    if (env("SYB_DEADLINE")) {
+        if (!parseList(env("SYB_DEADLINE"), list) || list.size() != 1 || list[0] < 1 || list[0] > gameRounds) {
+            std::cerr << "Error: SYB_DEADLINE must be 1.." << gameRounds << ".\n";
+            return 1;
+        }
+        rounds = list[0];
+    }
+
     tracePath = env("SYB_TRACE");
     if (tracePath && blackTickets > 0) {
         std::cerr << "Error: SYB_TRACE supports SYB_BLACK=0 only.\n";
+        return 1;
+    }
+
+    savePath = env("SYB_SAVE");
+    if (tracePath && (savePath || rounds < gameRounds)) {
+        std::cerr << "Error: SYB_TRACE can't be used with SYB_SAVE or SYB_DEADLINE.\n";
         return 1;
     }
 
@@ -647,10 +706,11 @@ bool loadGraphFile(const char* filename_param, int k_param, int p_param) {
               << "  graph        : " << graphStem << " (" << N << " stations, max degree " << adj.maxDegree << ")\n"
               << "  cops         : " << k << ", starting on " << stationList(copStart) << "\n"
               << "  robber       : starting on " << robberStart + 1 << "\n"
-              << "  rounds       : " << rounds << " (robber moves first)\n"
+              << "  rounds       : " << gameRounds << " (robber moves first)\n"
+              << "  deadline     : capture by round " << rounds << "\n"
               << "  hidden rounds: ";
     bool any = false;
-    for (int t = 1; t <= rounds; ++t) if (hidden[t]) { std::cout << (any ? "," : "") << t; any = true; }
+    for (int t = 1; t <= gameRounds; ++t) if (hidden[t]) { std::cout << (any ? "," : "") << t; any = true; }
     std::cout << (any ? "" : "none") << "\n"
               << "  tickets      : " << doubleTickets << " double move, " << blackTickets << " black\n"
               << "  threads      : " << threadCount << "\n";
@@ -675,11 +735,11 @@ bool buildAuxGraph() {
 
     mem.requestAlloc<uint64_t>("Reachable cop sets (bit per set per round)", reachWords * size_t(rounds + 3), &copReach);
     if (tracePath) {
-        layerCount = gameRounds + 3;
-        mem.requestAlloc<VertexBitField>("Round tables, deadline A (all rounds x ticket counts)", size_t(copSetCount) * layerCount * size_t(variants), &tableSets[0]);
-        mem.requestAlloc<VertexBitField>("Round tables, deadline B (all rounds x ticket counts)", size_t(copSetCount) * layerCount * size_t(variants), &tableSets[1]);
+        layerCount = lastLayerCount = gameRounds + 3;
+        mem.requestAlloc<PackedStations>("Round tables, deadline A (all rounds x ticket counts)", size_t(copSetCount) * tableCount(), &tableSets[0]);
+        mem.requestAlloc<PackedStations>("Round tables, deadline B (all rounds x ticket counts)", size_t(copSetCount) * tableCount(), &tableSets[1]);
     } else {
-        mem.requestAlloc<VertexBitField>("Round tables (3 rounds x ticket counts)", size_t(copSetCount) * 3 * size_t(variants), &tableSets[0]);
+        mem.requestAlloc<PackedStations>("Round tables (2-3 rounds x ticket counts)", size_t(copSetCount) * tableCount(), &tableSets[0]);
     }
     mem.allocate();
     tables = tableSets[0];
@@ -752,21 +812,120 @@ bool initializeCaptures() {
 void describeResult();
 bool writeTrace();
 
+std::filesystem::path savedRound(int t) {
+    return std::filesystem::path(savePath) / ("round_" + std::to_string(t) + ".bin");
+}
+
+// Describes the saved game in info.txt, or checks that the directory already holds this same game.
+// Called before solving, so that an unusable directory fails right away
+bool prepareSave() {
+
+    std::ostringstream info;
+    info << "graph " << graphStem << "\nstations " << N << "\ncops " << k << "\ncopSets " << copSetCount
+         << "\ncopStart " << stationList(copStart) << "\nrobberStart " << robberStart + 1
+         << "\nrounds " << gameRounds << "\nhiddenRounds";
+    for (int t = 1; t <= gameRounds; ++t) if (hidden[t]) info << " " << t;
+    info << "\ndoubleTickets " << doubleTickets << "\nblackTickets " << blackTickets
+         << "\nentryBytes " << sizeof(PackedStations) << "\n";
+    if (rounds < gameRounds) info << "deadline " << rounds << "\n";
+
+    std::error_code ec;
+    std::filesystem::create_directories(savePath, ec);
+    const std::filesystem::path path = std::filesystem::path(savePath) / "info.txt";
+
+    if (std::filesystem::exists(path, ec)) {
+        std::ifstream old(path);
+        std::ostringstream content;
+        content << old.rdbuf();
+        if (content.str() == info.str()) return 0;
+        std::cerr << "Error: " << savePath << " holds the tables of a different game.\n";
+        return 1;
+    }
+
+    std::ofstream file(path);
+    file << info.str();
+    file.close();
+    if (!file) {
+        std::cerr << "Error: could not write to " << savePath << "\n";
+        return 1;
+    }
+    return 0;
+}
+
+// Calls body(data, bytes) for WIN[t] in pieces of at most 64 MB, for all ticket counts in order
+template <class Body>
+void forEachPiece(int t, Body body) {
+    const size_t bytes = size_t(copSetCount) * sizeof(PackedStations);
+    const size_t piece = size_t(64) << 20;
+    for (int d = 0; d <= doubleTickets; ++d)
+        for (int b = 0; b <= blackTickets; ++b)
+            for (size_t at = 0; at < bytes; at += piece)
+                body(reinterpret_cast<char*>(table(t, d, b)) + at, std::streamsize(std::min(piece, bytes - at)));
+}
+
+// Writes WIN[t]. The file only gets its real name once complete, so an interrupted write is never
+// mistaken for a savepoint. A failure is reported but does not stop the solve
+void saveRound(int t) {
+
+    const std::filesystem::path partial = savedRound(t).string() + ".partial";
+    std::ofstream file(partial, std::ios::binary);
+    forEachPiece(t, [&](const char* data, std::streamsize bytes) { file.write(data, bytes); });
+    file.close();
+
+    std::error_code ec;
+    if (file) std::filesystem::rename(partial, savedRound(t), ec);
+    if (!file || ec) std::cerr << "WARNING: could not save round " << t << "; continuing without it" << std::endl;
+}
+
+// Loads the latest savepoint: the earliest round saved together with the two rounds after it.
+// Returns the next round to solve, or -1 on error
+int loadSavepoint(int R) {
+
+    std::error_code ec;
+    auto saved = [&](int t) { return t > R || std::filesystem::exists(savedRound(t), ec); };
+    int s = 1;
+    while (s <= R && !(saved(s) && saved(s + 1) && saved(s + 2))) ++s;
+    if (s > R) return R;
+
+    // Latest round first: where layers are shared, the earlier round must win
+    for (int t = std::min(s + 2, R); t >= s; --t) {
+        std::ifstream file(savedRound(t), std::ios::binary);
+        forEachPiece(t, [&](char* data, std::streamsize bytes) { file.read(data, bytes); });
+        if (!file) {
+            std::cerr << "Error: could not read " << savedRound(t).string() << "\n";
+            return -1;
+        }
+    }
+    std::cout << "  continuing from saved round " << s << std::endl;
+    return s - 1;
+}
+
 // Solves the game with capture deadline R into the current table set. Returns whether the cops win
 bool solveGame(int R, bool verbose) {
 
     rounds = R;
+    int firstRound = R;
 
     // After the deadline the robber has survived: WIN[R + 1] is empty, and so is WIN[R + 2], which a
     // double move starting in round R reads when the real game is longer than R
     for (int extra = 1; extra <= 2 && R + extra <= gameRounds + 1; ++extra)
         for (int d = 0; d <= doubleTickets; ++d)
             for (int b = 0; b <= blackTickets; ++b)
-                std::fill(table(R + extra, d, b), table(R + extra, d, b) + copSetCount, VertexBitField());
+                std::fill(table(R + extra, d, b), table(R + extra, d, b) + copSetCount, PackedStations());
 
-    for (int t = R; t >= 1; --t) {
+    if (savePath) {
+        firstRound = loadSavepoint(R);
+        if (firstRound < 0) std::exit(1);
+    }
+
+    for (int t = firstRound; t >= 1; --t) {
         auto t0 = std::chrono::steady_clock::now();
+        if (savePath)   // positions that can't occur are never written, and would keep an older round's data
+            for (int d = 0; d <= doubleTickets; ++d)
+                for (int b = 0; b <= blackTickets; ++b)
+                    std::fill(table(t, d, b), table(t, d, b) + copSetCount, PackedStations());
         solveRound(t);
+        if (savePath) saveRound(t);
         if (verbose)
             std::cout << "  round " << (t < 10 ? " " : "") << t << (hidden[t] ? " (hidden)" : "         ")
                       << " done in " << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << " s" << std::endl;
@@ -777,8 +936,10 @@ bool solveGame(int R, bool verbose) {
 
 bool mainLoop() {
 
+    if (savePath && prepareSave()) return 1;
+
     std::cout << "Solving rounds backwards...\n";
-    solveGame(gameRounds, true);
+    solveGame(rounds, true);
     describeResult();
 
     if (tracePath) {
@@ -807,7 +968,8 @@ void describeResult() {
 
     std::ostringstream out;
     out << "RESULT: " << (copsWin ? "WIN" : "LOSS") << ". " << k << " cops starting on " << stationList(copStart)
-        << ", robber starting on " << robberStart + 1 << ", " << rounds << " rounds, "
+        << ", robber starting on " << robberStart + 1 << ", " << gameRounds << " rounds, "
+        << (rounds < gameRounds ? "capture by round " + std::to_string(rounds) + ", " : "")
         << doubleTickets << " double move, " << blackTickets << " black: "
         << (copsWin ? "the cops can guarantee a capture.\n" : "the robber can always escape.\n");
 
@@ -821,9 +983,9 @@ void describeResult() {
     std::vector<CopMove>& moves = scratchMoves();
     generateMoves(copStart, moves);
     const int D = doubleTickets, B = blackTickets;
-    auto after1 = [&](int d, int b) -> const VertexBitField* { return rounds >= 2 ? table(2, d, b) : nullptr; };
-    auto after2 = [&](int d, int b) -> const VertexBitField* { return rounds >= 3 ? table(3, d, b) : nullptr; };
-    auto verdict = [&](const VertexBitField* next, const VertexBitField& cloud) {
+    auto after1 = [&](int d, int b) -> const PackedStations* { return rounds >= 2 ? table(2, d, b) : nullptr; };
+    auto after2 = [&](int d, int b) -> const PackedStations* { return rounds >= 3 ? table(3, d, b) : nullptr; };
+    auto verdict = [&](const PackedStations* next, const VertexBitField& cloud) {
         if (cloud.none()) return std::string("the robber cannot move; cops win");
         const CopMove* m = coveringMove(moves, next, cloud);
         return m ? "cops win by moving to " + stationList(m->stations) : std::string("NO cop move wins (robber escapes this way)");
@@ -936,14 +1098,14 @@ bool writeTrace() {
     }
     const int copDeadline = R;
     const int robberDeadline = R - 1;
-    VertexBitField* copGuide = tableSets[cur];
-    VertexBitField* robberGuide = robberHasGuide ? tableSets[1 - cur] : nullptr;
+    PackedStations* copGuide = tableSets[cur];
+    PackedStations* robberGuide = robberHasGuide ? tableSets[1 - cur] : nullptr;
 
     computeDistances();
 
     // x is caught by move m, or the cops still win by the deadline after it
-    auto covered = [&](VertexBitField* set, int deadline, int nextT, int nextD, const CopMove& m, int x) {
-        for (int i = 0; i < k; ++i) if (m.stations[i] == x) return true;
+    auto covered = [&](PackedStations* set, int deadline, int nextT, int nextD, const CopMove& m, int x) {
+        for (int i = 0; i < k; ++i) if (m.stations[i] == x) return nextT - 1 <= deadline;
         return set && nextT <= deadline && tableIn(set, nextT, nextD, 0)[m.rank].test(x);
     };
 
@@ -1141,7 +1303,8 @@ bool outputData() {
 
     const std::filesystem::path path = std::filesystem::path("cache") /
         ("k_cops_scotlandyard_beginner_tickets__" + graphStem + "__" + std::to_string(k) + "-cops__" +
-         std::to_string(doubleTickets) + "-double__" + std::to_string(blackTickets) + "-black__result.txt");
+         std::to_string(doubleTickets) + "-double__" + std::to_string(blackTickets) + "-black__" +
+         (rounds < gameRounds ? "by-round-" + std::to_string(rounds) + "__" : "") + "result.txt");
 
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);

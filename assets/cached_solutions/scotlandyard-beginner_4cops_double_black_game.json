@@ -1,0 +1,27 @@
+{
+  "graph": "scotlandyard-beginner",
+  "rounds": 13,
+  "hiddenRounds": [3, 8, 13],
+  "doubleTickets": 1,
+  "blackTickets": 1,
+  "copStart": [41, 46, 124, 142],
+  "robberStart": 82,
+  "captureDeadline": 13,
+  "result": "cops capture the robber in round 8",
+  "steps": [
+    {"type": "robber", "rounds": [1], "path": [82, 65], "hidden": [false], "black": [false], "doubleMove": false, "doubleLeft": 1, "blackLeft": 1, "cloud": null},
+    {"type": "cops", "round": 1, "to": [34, 52, 77, 116], "blind": false, "capture": false, "from": [41, 46, 124, 142]},
+    {"type": "robber", "rounds": [2], "path": [65, 35], "hidden": [false], "black": [false], "doubleMove": false, "doubleLeft": 1, "blackLeft": 1, "cloud": null},
+    {"type": "cops", "round": 2, "to": [22, 67, 78, 86], "blind": false, "capture": false, "from": [34, 52, 77, 116]},
+    {"type": "robber", "rounds": [3], "path": [35, 36], "hidden": [true], "black": [false], "doubleMove": false, "doubleLeft": 1, "blackLeft": 1, "cloud": [36, 48, 65]},
+    {"type": "cops", "round": 3, "to": [34, 52, 63, 65], "blind": true, "capture": false, "from": [22, 67, 78, 86]},
+    {"type": "robber", "rounds": [4], "path": [36, 49], "hidden": [false], "black": [false], "doubleMove": false, "doubleLeft": 1, "blackLeft": 1, "cloud": null},
+    {"type": "cops", "round": 4, "to": [22, 65, 66, 67], "blind": false, "capture": false, "from": [34, 52, 63, 65]},
+    {"type": "robber", "rounds": [5], "path": [49, 36], "hidden": [false], "black": [false], "doubleMove": false, "doubleLeft": 1, "blackLeft": 1, "cloud": null},
+    {"type": "cops", "round": 5, "to": [22, 23, 35, 49], "blind": false, "capture": false, "from": [22, 65, 66, 67]},
+    {"type": "robber", "rounds": [6, 7], "path": [36, 37, 24], "hidden": [false, false], "black": [false, false], "doubleMove": true, "doubleLeft": 0, "blackLeft": 1, "cloud": null},
+    {"type": "cops", "round": 7, "to": [13, 23, 36, 50], "blind": false, "capture": false, "from": [22, 23, 35, 49]},
+    {"type": "robber", "rounds": [8], "path": [24, 37], "hidden": [true], "black": [false], "doubleMove": false, "doubleLeft": 0, "blackLeft": 1, "cloud": [37, 38]},
+    {"type": "cops", "round": 8, "to": [3, 23, 37, 38], "blind": true, "capture": true, "from": [13, 23, 36, 50]}
+  ]
+}
