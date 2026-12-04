@@ -1,0 +1,31 @@
+{
+  "graph": "scotlandyard-beginner",
+  "rounds": 13,
+  "hiddenRounds": [3, 8, 13],
+  "doubleTickets": 1,
+  "blackTickets": 1,
+  "copStart": [41, 46, 124, 142],
+  "robberStart": 82,
+  "captureDeadline": 10,
+  "result": "cops capture the robber in round 10",
+  "steps": [
+    {"type": "robber", "rounds": [1], "path": [82, 140], "hidden": [false], "black": [false], "doubleMove": false, "doubleLeft": 1, "blackLeft": 1, "cloud": null},
+    {"type": "cops", "round": 1, "to": [34, 52, 130, 157], "blind": false, "capture": false, "from": [41, 46, 124, 142]},
+    {"type": "robber", "rounds": [2], "path": [140, 126], "hidden": [false], "black": [false], "doubleMove": false, "doubleLeft": 1, "blackLeft": 1, "cloud": null},
+    {"type": "cops", "round": 2, "to": [22, 67, 133, 139], "blind": false, "capture": false, "from": [34, 52, 130, 157]},
+    {"type": "robber", "rounds": [3], "path": [126, 114], "hidden": [true], "black": [false], "doubleMove": false, "doubleLeft": 1, "blackLeft": 1, "cloud": [114, 115, 127, 140]},
+    {"type": "cops", "round": 3, "to": [65, 82, 127, 154], "blind": true, "capture": false, "from": [22, 67, 133, 139]},
+    {"type": "robber", "rounds": [4], "path": [114, 115], "hidden": [true], "black": [true], "doubleMove": false, "doubleLeft": 1, "blackLeft": 0, "cloud": [101, 113, 115, 126, 131, 132]},
+    {"type": "cops", "round": 4, "to": [82, 100, 116, 153], "blind": true, "capture": false, "from": [65, 82, 127, 154]},
+    {"type": "robber", "rounds": [5], "path": [115, 102], "hidden": [false], "black": [false], "doubleMove": false, "doubleLeft": 1, "blackLeft": 0, "cloud": null},
+    {"type": "cops", "round": 5, "to": [82, 86, 139, 140], "blind": false, "capture": false, "from": [82, 100, 116, 153]},
+    {"type": "robber", "rounds": [6], "path": [102, 115], "hidden": [false], "black": [false], "doubleMove": false, "doubleLeft": 1, "blackLeft": 0, "cloud": null},
+    {"type": "cops", "round": 6, "to": [67, 116, 126, 140], "blind": false, "capture": false, "from": [82, 86, 139, 140]},
+    {"type": "robber", "rounds": [7, 8], "path": [115, 102, 103], "hidden": [false, true], "black": [false, false], "doubleMove": true, "doubleLeft": 0, "blackLeft": 0, "cloud": [83, 86, 103, 115, 127]},
+    {"type": "cops", "round": 8, "to": [52, 86, 114, 133], "blind": true, "capture": false, "from": [67, 116, 126, 140]},
+    {"type": "robber", "rounds": [9], "path": [103, 85], "hidden": [false], "black": [false], "doubleMove": false, "doubleLeft": 0, "blackLeft": 0, "cloud": null},
+    {"type": "cops", "round": 9, "to": [67, 103, 115, 127], "blind": false, "capture": false, "from": [52, 86, 114, 133]},
+    {"type": "robber", "rounds": [10], "path": [85, 68], "hidden": [false], "black": [false], "doubleMove": false, "doubleLeft": 0, "blackLeft": 0, "cloud": null},
+    {"type": "cops", "round": 10, "to": [68, 85, 102, 115], "blind": false, "capture": true, "from": [67, 103, 115, 127]}
+  ]
+}

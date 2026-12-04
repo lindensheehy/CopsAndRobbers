@@ -1,0 +1,52 @@
+RESULT: WIN. 4 cops starting on {41, 46, 124, 142}, robber starting on 82, 13 rounds, 1 double move, 1 black: the cops can guarantee a capture.
+  with fewer robber tickets:
+    0 double, 0 black: WIN
+    0 double, 1 black: WIN
+    1 double, 0 black: WIN
+    1 double, 1 black: WIN
+  robber's first-round options (with all his tickets):
+    move to 65: cops win by moving to {1, 15, 77, 116}
+    move to 66: cops win by moving to {1, 15, 77, 116}
+    move to 67: cops win by moving to {1, 15, 77, 116}
+    move to 81: cops win by moving to {1, 15, 77, 116}
+    move to 100: cops win by moving to {1, 15, 77, 116}
+    move to 101: cops win by moving to {1, 15, 77, 116}
+    move to 140: cops win by moving to {1, 15, 77, 116}
+    black-ticket move to one of {65, 66, 67, 81, 100, 101, 140}: cops win by moving to {1, 15, 77, 116}
+    double move ending on 22: cops win by moving to {1, 15, 77, 116}
+    double move ending on 23: cops win by moving to {1, 15, 77, 116}
+    double move ending on 35: cops win by moving to {1, 15, 77, 116}
+    double move ending on 49: cops win by moving to {1, 15, 77, 116}
+    double move ending on 51: cops win by moving to {1, 15, 77, 116}
+    double move ending on 52: cops win by moving to {1, 15, 77, 116}
+    double move ending on 63: cops win by moving to {1, 15, 77, 116}
+    double move ending on 64: cops win by moving to {1, 15, 77, 116}
+    double move ending on 65: cops win by moving to {1, 15, 77, 116}
+    double move ending on 66: cops win by moving to {1, 15, 77, 116}
+    double move ending on 67: cops win by moving to {1, 15, 77, 116}
+    double move ending on 68: cops win by moving to {1, 15, 77, 116}
+    double move ending on 80: cops win by moving to {1, 15, 77, 116}
+    double move ending on 81: cops win by moving to {1, 15, 77, 116}
+    double move ending on 82: cops win by moving to {1, 15, 77, 116}
+    double move ending on 83: cops win by moving to {1, 15, 77, 116}
+    double move ending on 84: cops win by moving to {1, 15, 77, 116}
+    double move ending on 100: cops win by moving to {1, 15, 77, 116}
+    double move ending on 101: cops win by moving to {1, 15, 77, 116}
+    double move ending on 102: cops win by moving to {1, 15, 77, 116}
+    double move ending on 111: cops win by moving to {1, 15, 77, 116}
+    double move ending on 112: cops win by moving to {1, 15, 77, 116}
+    double move ending on 113: cops win by moving to {1, 15, 77, 116}
+    double move ending on 114: cops win by moving to {1, 15, 77, 116}
+    double move ending on 126: cops win by moving to {1, 15, 77, 116}
+    double move ending on 132: cops win by moving to {1, 15, 77, 116}
+    double move ending on 133: cops win by moving to {1, 15, 77, 116}
+    double move ending on 139: cops win by moving to {1, 15, 77, 116}
+    double move ending on 154: cops win by moving to {1, 15, 77, 116}
+    double move ending on 156: cops win by moving to {1, 15, 77, 116}
+    double move via 65, second step hidden (black ticket): cops win by moving to {1, 15, 77, 116}
+    double move via 66, second step hidden (black ticket): cops win by moving to {1, 15, 77, 116}
+    double move via 67, second step hidden (black ticket): cops win by moving to {1, 15, 77, 116}
+    double move via 81, second step hidden (black ticket): cops win by moving to {1, 15, 77, 116}
+    double move via 100, second step hidden (black ticket): cops win by moving to {1, 15, 77, 116}
+    double move via 101, second step hidden (black ticket): cops win by moving to {1, 15, 77, 116}
+    double move via 140, second step hidden (black ticket): cops win by moving to {1, 15, 77, 116}
