@@ -1,0 +1,44 @@
+we verified validity,
+
+so now we need documentation:
+
+documentation will be used by chat gpt to write the paper - all the math rules. 
+
+chat gpt also can read the code based on those two it will write the paper.
+
+it would be nice to explain the general pricinple of propagation, and then why we can not do that (the base)
+
+and then we describe the modification.
+
+documentation is mainly for us to jump back easily so whatever level of details is needed for that (best idea is to connect to well known concepts)
+
+you do not have to write a paper just rough well made notes human readable especially.
+
+it would be ncie to say:
+
+base scotland yard, 
+
+then what happens if you try to handle invisibility,
+
+then what happens if you look IRREGULAR invisibility
+
+then what happens if there is a double move
+
+for each of those "then what happens" make a note why it wouldnt work and what we tried to counter. 
+
+it would be nice also to give numbers.
+
+we could mention how we would run it POSSIBLY without optimizations.
+
+also important to mention full versions in same way (some with no tickets etc)
+
+
+next meeting will be after christmas. 
+
+we also need to prep the full vesion 4 cops no tickets to go ahead and try to compute on super computers. 
+
+we should finalize all before and then try to run the full version we just want to look at solution and how much it costs and what we could use
+
+and then we would use it.
+
+next meeting January 8th 10:00 AM
